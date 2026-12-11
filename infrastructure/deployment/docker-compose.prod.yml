@@ -1,0 +1,43 @@
+# Production overrides for a single host behind a TLS reverse proxy
+# (see infrastructure/nginx/reverse-proxy.conf).
+#
+#   docker compose -f docker-compose.yml -f infrastructure/deployment/docker-compose.prod.yml up -d --build
+#
+# Required in backend/.env before starting (the API refuses to start otherwise):
+#   JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, ENCRYPTION_KEY  (>= 32 chars, not starting with "dev-")
+#   PAYMENT_PROVIDER=razorpay + RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET / RAZORPAY_WEBHOOK_SECRET
+# Required in the root .env (interpolation): PUBLIC_API_URL, CLIENT_URL, ADMIN_URL (public https origins)
+# Needs Docker Compose v2.24+ (for `!reset` and optional env_file).
+
+services:
+  mongo:
+    restart: always
+    # Do not publish MongoDB outside the host network
+    ports: !reset []
+
+  redis:
+    restart: always
+    ports: !reset []
+
+  backend:
+    restart: always
+    environment:
+      NODE_ENV: production
+      CLIENT_URL: ${CLIENT_URL:?set CLIENT_URL to the public storefront origin}
+      ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL to the public admin origin}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL to the public API origin}
+    ports: !override
+      - "127.0.0.1:${API_PORT:-5000}:5000"
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  customer-web:
+    restart: always
+    ports: !override
+      - "127.0.0.1:${CUSTOMER_WEB_PORT:-5173}:8080"
+
+  admin-panel:
+    restart: always
+    ports: !override
+      - "127.0.0.1:${ADMIN_PANEL_PORT:-5174}:8080"

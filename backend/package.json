@@ -1,0 +1,56 @@
+{
+  "name": "shopsphere-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ShopSphere AI — Node.js/Express API, Socket.IO, AI/RAG, voice",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "dev:memory": "node scripts/devWithMemoryDb.js",
+    "seed": "node src/seeders/seedAll.js",
+    "seed:reset": "node src/seeders/seedAll.js --reset",
+    "verify:catalog": "node scripts/verifyCatalog.js",
+    "validate:images": "node scripts/validateImages.js",
+    "test": "node scripts/runTests.js",
+    "lint": "eslint src tests",
+    "seed:smoke": "node scripts/seedSmoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "@socket.io/redis-adapter": "^8.3.0",
+    "bcryptjs": "^3.0.3",
+    "bullmq": "^6.7.10",
+    "compression": "^1.8.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.9.0",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.2",
+    "pdf-parse": "^1.1.4",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "slugify": "^1.6.9",
+    "socket.io": "^4.8.4",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0",
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^11.4.0",
+    "nodemon": "^3.1.14",
+    "supertest": "^7.3.2"
+  }
+}

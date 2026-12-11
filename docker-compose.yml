@@ -1,0 +1,130 @@
+# ShopSphere AI — local / single-host stack
+#
+#   cp backend/.env.example backend/.env        # optional: secrets, AI keys, payment keys
+#   docker compose up -d --build
+#   docker compose exec backend npm run seed    # first run: 1,000+ products, demo users, knowledge base
+#
+#   Customer website  http://localhost:5173
+#   Admin panel       http://localhost:5174
+#   API + Swagger     http://localhost:5000/api/docs
+#
+# Values below that are wired to other containers (MongoDB, Redis, CORS origins) override backend/.env.
+# Any of them can be changed through a root-level .env file used for ${VAR} interpolation.
+# For production use: docker compose -f docker-compose.yml -f infrastructure/deployment/docker-compose.prod.yml up -d
+
+name: shopsphere
+
+services:
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ requires noeviction; AOF keeps queued jobs across restarts
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    image: shopsphere/backend:latest
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      # "development" lets the stack run with the sandbox payment gateway and dev secrets.
+      # Production (NODE_ENV=production) refuses weak JWT/encryption secrets and PAYMENT_PROVIDER=test.
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/shopsphere
+      REDIS_URL: redis://redis:6379
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
+      ADMIN_URL: ${ADMIN_URL:-http://localhost:5174}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:5000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - "${API_PORT:-5000}:5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # /health/ready checks MongoDB and Redis connectivity
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/health/ready >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    stop_grace_period: 20s
+
+  customer-web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/customer-web.Dockerfile
+      args:
+        # Public origin the *browser* uses to reach the API (not the container hostname)
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:5000}
+        VITE_SOCKET_URL: ${PUBLIC_API_URL:-http://localhost:5000}
+    image: shopsphere/customer-web:latest
+    restart: unless-stopped
+    ports:
+      - "${CUSTOMER_WEB_PORT:-5173}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  admin-panel:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/admin-panel.Dockerfile
+      args:
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:5000}
+        VITE_SOCKET_URL: ${PUBLIC_API_URL:-http://localhost:5000}
+    image: shopsphere/admin-panel:latest
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_PANEL_PORT:-5174}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  mongo-data:
+  redis-data:
+  uploads:
